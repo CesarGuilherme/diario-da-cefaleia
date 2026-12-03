@@ -12,6 +12,7 @@ import { falhasSenha, senhaValida } from '../senha.ts'
 import { temSenha, nomeDoUsuario, pacienteQueSouEu, listar, confirmaExclusao } from '../conta.ts'
 import { ValidadorSenha } from '../Login.tsx'
 import { chaveLocal } from '../Pacientes.tsx'
+import { apagarTodosRascunhos } from '../rascunho.ts'
 import type { DadosPacientes } from '../Pacientes.tsx'
 import type { User } from '@supabase/supabase-js'
 import type { CSSProperties, FormEvent, ReactNode } from 'react'
@@ -260,6 +261,8 @@ function ExcluirConta({ user }: { user: User }) {
     // O usuário não existe mais: o signOut normal bateria no servidor e voltaria 401,
     // deixando a sessão morta na tela. `local` só limpa este aparelho, que é o que resta.
     localStorage.removeItem(chaveLocal(user.id))
+    // Rascunhos offline são PHI neste aparelho — somem com a conta.
+    apagarTodosRascunhos()
     await supabase.auth.signOut({ scope: 'local' })
   }
 

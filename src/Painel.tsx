@@ -3,7 +3,7 @@
 // painéis do Relatório são os mesmos componentes, só compostos em grid.
 import { useEffect, useRef, useState } from 'react'
 import { fmtDecorrido, idade } from './format.ts'
-import { card, campo, titulo, eyebrow, BotaoPrimario, BannerErro, Carregando } from './ui.tsx'
+import { card, campo, titulo, eyebrow, BotaoPrimario, BannerErro, BannerOffline, Carregando } from './ui.tsx'
 import { analisar } from './report.ts'
 import { FormPaciente } from './Pacientes.tsx'
 import NovaCrise from './screens/NovaCrise.tsx'
@@ -139,6 +139,7 @@ export default function Painel({ user, pac, dados, erro, dispensar }: Casca) {
       alignItems: 'start',
     }}>
       <BannerErro erro={erro} dispensar={dispensar} style={{ gridColumn: '1 / -1', margin: 0 }} />
+      <BannerOffline visivel={dados.rascunhoPendente} style={{ gridColumn: '1 / -1', margin: 0 }} />
 
       <aside style={{ position: 'sticky', top: 28, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ padding: '0 4px' }}>

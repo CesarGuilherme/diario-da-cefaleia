@@ -5,7 +5,7 @@ import type { DadosCrises } from './useCrises.ts'
 import { usePacientes, FormPaciente, BarraPaciente } from './Pacientes.tsx'
 import type { DadosPacientes } from './Pacientes.tsx'
 import { useDesktop } from './useDesktop.ts'
-import { BannerErro, Carregando, fundoAurora } from './ui.tsx'
+import { BannerErro, BannerOffline, Carregando, fundoAurora } from './ui.tsx'
 import Painel from './Painel.tsx'
 import Login, { RedefinirSenha } from './Login.tsx'
 import { emRecovery, marcarRecovery, limparRecovery, urlEhRecovery } from './sessao.ts'
@@ -158,6 +158,7 @@ function Telefone({ user, pac, dados, erro, dispensar }: Casca) {
         padding: '60px 16px calc(150px + env(safe-area-inset-bottom))',
       }}>
         <BannerErro erro={erro} dispensar={dispensar} />
+        <BannerOffline visivel={dados.rascunhoPendente} />
 
         {form && (
           <FormPaciente
