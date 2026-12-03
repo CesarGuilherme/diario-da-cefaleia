@@ -56,3 +56,37 @@ export const duracaoMin = (crise: Pick<Crise, 'inicio' | 'fim'>): number | null 
   crise.fim
     ? Math.max(1, Math.round((new Date(crise.fim).getTime() - new Date(crise.inicio).getTime()) / 60000))
     : null
+
+const pad2 = (n: number) => String(n).padStart(2, '0')
+
+/** ISO timestamptz → valor de `<input type="datetime-local">` no fuso do aparelho. */
+export function paraDatetimeLocal(iso: string): string {
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+}
+
+/** Valor de datetime-local → ISO timestamptz (interpreta no fuso local). `null` se vazio/inválido. */
+export function deDatetimeLocal(local: string): string | null {
+  if (!local) return null
+  const d = new Date(local)
+  return Number.isNaN(d.getTime()) ? null : d.toISOString()
+}
+
+/**
+ * Espelha o CHECK `fim is null or fim > inicio`.
+ * `null` = ok; string = mensagem em PT-BR para a UI.
+ */
+export function validarHorariosCrise(inicio: string, fim: string | null): string | null {
+  if (fim == null) return null
+  const a = new Date(inicio).getTime()
+  const b = new Date(fim).getTime()
+  if (Number.isNaN(a) || Number.isNaN(b)) return 'Horário inválido.'
+  if (b <= a) return 'O fim precisa ser depois do início.'
+  return null
+}
+
+/** Postgres `check_violation` (23514) → PT-BR; demais mensagens passam. */
+export function mensagemErroCrise(error: { code?: string; message: string }): string {
+  if (error.code === '23514') return 'O fim precisa ser depois do início.'
+  return error.message
+}

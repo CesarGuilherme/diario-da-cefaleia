@@ -78,7 +78,7 @@ export function paraBanco(form: Form): FormBanco {
   return { ...form, detalhes }
 }
 
-/** Crise do banco -> campos do form (só os editáveis; inicio/fim/alívio ficam de fora). */
+/** Crise do banco → campos do form compartilhado (inicio/fim/alívio ficam no editor). */
 export function paraForm(c: CriseSnapshot): Form {
   const detalhes: Record<string, string> = {}
   for (const [g, itens] of Object.entries(c.detalhes ?? {})) detalhes[g] = itens.join(', ')
