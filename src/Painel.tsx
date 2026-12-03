@@ -215,7 +215,19 @@ export default function Painel({ user, pac, dados, erro, dispensar }: Casca) {
       )}
       {painel !== null && typeof painel === 'object' && (
         <Sobreposto fechar={fechar}>
-          <FormPaciente inicial={painel} onSalvar={(campos) => pac.salvar(painel.id, campos)} onCancelar={fechar} />
+          <FormPaciente
+            inicial={painel}
+            onSalvar={(campos) => pac.salvar(painel.id, campos)}
+            onCancelar={fechar}
+            outros={pac.pacientes.filter((p) => p.id !== painel.id)}
+            onApagar={async (novoSouEu) => {
+              if (typeof novoSouEu === 'string') {
+                const ok = await pac.definirSouEu(novoSouEu)
+                if (!ok) return false
+              }
+              return pac.apagar(painel.id)
+            }}
+          />
         </Sobreposto>
       )}
     </div>

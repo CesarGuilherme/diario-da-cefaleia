@@ -166,6 +166,14 @@ function Telefone({ user, pac, dados, erro, dispensar }: Casca) {
             primeiro={!paciente}
             onSalvar={(campos) => (form === 'novo' ? pac.criar(campos) : pac.salvar(form.id, campos))}
             onCancelar={paciente ? () => setEditando(null) : undefined}
+            outros={form === 'novo' ? [] : pac.pacientes.filter((p) => p.id !== form.id)}
+            onApagar={form === 'novo' ? undefined : async (novoSouEu) => {
+              if (typeof novoSouEu === 'string') {
+                const ok = await pac.definirSouEu(novoSouEu)
+                if (!ok) return false
+              }
+              return pac.apagar(form.id)
+            }}
           />
         )}
 
