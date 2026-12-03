@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { mensagemErroCrise } from './format.ts'
 import { supabase } from './lib/supabase.ts'
 import { aplicar, norm, useAoVoltar } from './sync.ts'
 import type { Alivio, Crise, FormBanco } from './lib/tipos.ts'
@@ -59,7 +60,7 @@ export function useCrises(pacienteId: string | null) {
   const atualizar = useCallback(async (id: string, campos: Partial<Crise>) => {
     const { data, error } = await supabase.from('crises')
       .update(campos).eq('id', id).select().single()
-    if (error) { setErro(error.message); return false }
+    if (error) { setErro(mensagemErroCrise(error)); return false }
     setCrises((cs) => cs.map((c) => (c.id === id ? norm(data as Crise) : c)))
     return true
   }, [])

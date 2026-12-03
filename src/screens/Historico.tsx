@@ -1,10 +1,15 @@
 import { useRef, useState } from 'react'
-import { fmtDataHist, fmtHora, fmtDuracao, fmtSono, duracaoMin } from '../format.ts'
+import {
+  fmtDataHist, fmtHora, fmtDuracao, fmtSono, duracaoMin,
+  paraDatetimeLocal, deDatetimeLocal, validarHorariosCrise,
+} from '../format.ts'
 import { INT, GATCHIP, ALIVIOS, ALIVIO_PAL, paraForm, paraBanco } from '../tokens.ts'
-import { card, sectionLabel, titulo, eyebrow, CardVazio, Segmented, BotaoPrimario } from '../ui.tsx'
+import { card, sectionLabel, campo, titulo, eyebrow, CardVazio, Segmented, BotaoPrimario } from '../ui.tsx'
 import CamposCrise from '../CamposCrise.tsx'
 import type { DadosCrises } from '../useCrises.ts'
 import type { Alivio, Crise, CriseSnapshot, FormBanco } from '../lib/tipos.ts'
+
+const campoHorario = { ...campo, colorScheme: 'dark' as const }
 
 const NEUTRO = { fg: 'rgba(235,235,245,.75)', bg: 'rgba(120,120,128,.2)', bd: '.5px solid transparent' }
 
@@ -40,9 +45,9 @@ function chipsDe(c: CriseSnapshot): Chipe[] {
   return chips
 }
 
-// Editar depois do fato: o sintoma que só foi notado no dia seguinte, o alívio que
-// veio horas depois. Mesmo formulário do registro — ponytail: `inicio`/`fim` não são
-// editáveis; abrir se alguém precisar corrigir horário errado.
+// Editar depois do fato: sintoma notado no dia seguinte, alívio horas depois, ou
+// horário digitado errado. Mesmo formulário do registro + horários à parte (não
+// entram em CamposCrise — no registro o início é "agora").
 function EditarCrise({ c, atualizar, fechar }: {
   c: Crise
   atualizar: DadosCrises['atualizar']
@@ -52,19 +57,40 @@ function EditarCrise({ c, atualizar, fechar }: {
   // Snapshot da abertura (o key={id} garante montagem por crise): é contra ele que o diff
   // roda. Comparar com a linha atual acusaria como "editado" o campo que mudou no servidor.
   const inicial = useRef(paraBanco(paraForm(c))).current
+  const [inicioLocal, setInicioLocal] = useState(() => paraDatetimeLocal(c.inicio))
+  const [fimLocal, setFimLocal] = useState(() => (c.fim ? paraDatetimeLocal(c.fim) : ''))
+  const inicioInicial = useRef(c.inicio).current
+  const fimInicial = useRef(c.fim).current
   const [alivio, setAlivio] = useState<Alivio | null>(c.alivio)
   const alivioInicial = useRef(c.alivio).current
+  const [erroHorario, setErroHorario] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
 
   // Só o que o usuário mexeu vai pro banco. Mandar a linha inteira reverteria o que mudou
   // enquanto o editor estava aberto — no desktop o overlay da crise em andamento escreve
   // na mesma linha, ao lado deste form.
   const salvar = async () => {
+    const inicioIso = deDatetimeLocal(inicioLocal)
+    const fimIso = c.fim ? deDatetimeLocal(fimLocal) : null
+    if (!inicioIso || (c.fim && !fimIso)) {
+      setErroHorario('Horário inválido.')
+      return
+    }
+    const erro = validarHorariosCrise(inicioIso, fimIso)
+    if (erro) { setErroHorario(erro); return }
+    setErroHorario(null)
+
     const novos = paraBanco(form)
     const campos: Partial<Crise> = Object.fromEntries(
       Object.entries(novos)
         .filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(inicial[k as keyof FormBanco])),
     )
+    if (new Date(inicioIso).getTime() !== new Date(inicioInicial).getTime()) {
+      campos.inicio = inicioIso
+    }
+    if (fimIso && fimInicial && new Date(fimIso).getTime() !== new Date(fimInicial).getTime()) {
+      campos.fim = fimIso
+    }
     if (c.fim && alivio !== alivioInicial) campos.alivio = alivio
     if (!Object.keys(campos).length) { fechar(); return }
     setOcupado(true)
@@ -75,6 +101,36 @@ function EditarCrise({ c, atualizar, fechar }: {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ ...eyebrow, padding: '0 4px' }}>editando a crise de {fmtDataHist(new Date(c.inicio))}</div>
+
+      <section style={card}>
+        <div style={sectionLabel}>Horário</div>
+        <label htmlFor="crise-inicio" style={{ display: 'block', fontSize: 15, fontWeight: 600, marginBottom: 8 }}>
+          Início
+        </label>
+        <input id="crise-inicio" type="datetime-local" style={campoHorario}
+          value={inicioLocal}
+          onChange={(e) => { setInicioLocal(e.target.value); setErroHorario(null) }} />
+        {c.fim ? (
+          <>
+            <label htmlFor="crise-fim" style={{
+              display: 'block', fontSize: 15, fontWeight: 600, margin: '14px 0 8px',
+            }}>
+              Fim
+            </label>
+            <input id="crise-fim" type="datetime-local" style={campoHorario}
+              value={fimLocal}
+              onChange={(e) => { setFimLocal(e.target.value); setErroHorario(null) }} />
+          </>
+        ) : (
+          <div style={{ fontSize: 13, color: 'rgba(235,235,245,.45)', marginTop: 10 }}>
+            Crise em andamento — o fim é definido ao encerrar.
+          </div>
+        )}
+        {erroHorario && (
+          <div role="alert" style={{ fontSize: 13, color: '#ffb5b0', marginTop: 10 }}>{erroHorario}</div>
+        )}
+      </section>
+
       <CamposCrise form={form} setForm={setForm} />
       {c.fim && (
         <section style={card}>
