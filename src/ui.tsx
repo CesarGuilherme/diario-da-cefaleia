@@ -162,6 +162,23 @@ export function BannerErro({ erro, dispensar, style }: {
   )
 }
 
+/** Aviso de rascunho offline — âmbar, não vermelho: não é erro, é espera de sync. */
+export function BannerOffline({ visivel, style }: {
+  visivel: boolean
+  style?: CSSProperties
+}) {
+  if (!visivel) return null
+  return (
+    <div role="status" style={{
+      marginBottom: 14, padding: '12px 16px', borderRadius: 16,
+      background: 'rgba(255,159,10,.14)', border: '.5px solid rgba(255,159,10,.35)',
+      color: '#ffd60a', fontSize: 13, lineHeight: 1.45, ...style,
+    }}>
+      Sem conexão — rascunho salvo neste aparelho. Envia automaticamente quando a rede voltar.
+    </div>
+  )
+}
+
 export function CardVazio({ titulo: t, sub }: { titulo: string; sub: string }) {
   return (
     <div style={{ ...card, borderRadius: 24, padding: '36px 20px', textAlign: 'center' }}>
