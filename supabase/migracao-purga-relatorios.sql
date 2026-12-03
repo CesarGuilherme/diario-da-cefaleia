@@ -1,6 +1,7 @@
 -- Purga diária dos relatórios públicos expirados.
 -- Já aplicada no projeto vzhp… em 2026-09-01 (migration purga_relatorios_expirados).
--- Fica aqui para qualquer outro banco. Rodar uma vez no SQL Editor.
+-- Banco novo: já está em schema.sql. Fica aqui para banco antigo — rodar uma vez no SQL Editor.
+-- Re-agendar o mesmo `jobname` falha; confira com `select * from cron.job` antes.
 --
 -- Um link expirado guarda PHI — nome, idade, todas as crises e as medicações — em jsonb
 -- puro, e depois de `expira_em` a função `relatorio_publico` já não o devolve. A linha

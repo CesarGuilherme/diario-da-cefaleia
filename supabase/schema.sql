@@ -1,6 +1,6 @@
--- Diário da Cefaléia — schema completo. Rodar uma vez no SQL Editor do Supabase.
--- Duas tabelas. O isolamento entre contas é a policy de RLS lá embaixo, não código de app.
--- Quem já rodou a versão de uma tabela só: usar supabase/migracao-paciente.sql.
+-- Diário da Cefaléia — schema canônico completo. Rodar uma vez no SQL Editor do Supabase
+-- em banco novo. Já inclui sou_eu, Realtime e a purga diária de relatórios expirados.
+-- Banco que já existe: não re-rodar este arquivo — aplicar as migrações na ordem do README.
 
 -- Um responsável (user) tem N pacientes (filhos). Toda crise pertence a um paciente.
 create table pacientes (
@@ -8,10 +8,15 @@ create table pacientes (
   user_id          uuid not null references auth.users(id) on delete cascade default auth.uid(),
   nome             text not null check (length(trim(nome)) > 0),
   data_nascimento  date,                               -- opcional; só alimenta a idade no relatório
+  -- Qual dos N pacientes é o próprio dono da conta (um por user_id — índice parcial abaixo).
+  sou_eu           boolean not null default false,
   criado_em        timestamptz not null default now()
 );
 
 create index pacientes_user on pacientes (user_id, criado_em);
+
+-- Um "sou eu" por conta, garantido pelo banco (mesma escola do crises_uma_ativa).
+create unique index pacientes_sou_eu on pacientes (user_id) where sou_eu;
 
 create table crises (
   id              uuid primary key default gen_random_uuid(),
@@ -52,6 +57,32 @@ create policy "dono" on pacientes for all
   to authenticated
   using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
+
+-- Trocar a marca de um paciente para outro precisa desta função, e não de dois PATCHes do
+-- cliente: entre um e outro a conta ficaria com dois `sou_eu`, ou com nenhum se o segundo
+-- falhasse. Aqui os dois updates estão na mesma transação.
+--
+-- São dois de propósito, e não um `set sou_eu = (id = pid)`: índice único parcial não é
+-- adiável (deferrable só existe para constraint, e constraint não é parcial), então o
+-- update de uma linha só já esbarraria na linha antiga, que ainda está viva dentro do
+-- comando. Limpar primeiro e marcar depois nunca cruza as duas.
+--
+-- security invoker (o padrão) de propósito: a RLS de `pacientes` continua sendo quem
+-- decide de quem são as linhas — o `user_id` no where é só para não varrer a tabela.
+create function public.definir_sou_eu(pid uuid)
+returns void
+language sql
+set search_path = ''
+as $$
+  update public.pacientes set sou_eu = false
+   where user_id = (select auth.uid()) and sou_eu and id is distinct from pid;
+
+  update public.pacientes set sou_eu = true
+   where user_id = (select auth.uid()) and id = pid and not sou_eu;
+$$;
+
+revoke all on function public.definir_sou_eu(uuid) from public;
+grant execute on function public.definir_sou_eu(uuid) to authenticated;
 
 -- O `exists` não é zelo extra: sem ele dá para gravar uma crise no paciente de outra
 -- conta. Como `crises_uma_ativa` é um índice único (ignora RLS), uma crise aberta
@@ -190,5 +221,23 @@ $$;
 revoke all on function public.relatorio_publico(uuid) from public;
 grant execute on function public.relatorio_publico(uuid) to anon, authenticated;
 
--- Linha expirada guarda PHI sem servir para nada — a varredura diária que a apaga está em
--- supabase/migracao-purga-relatorios.sql (pg_cron).
+-- Sincronia entre aparelhos: sem as tabelas na publicação do Realtime nenhum evento sai.
+-- A RLS continua valendo — o postgres_changes avalia as policies com o JWT de quem escuta.
+alter publication supabase_realtime add table public.crises;
+alter publication supabase_realtime add table public.pacientes;
+
+-- `replica identity full` não é zelo: com o default, o evento de DELETE só carrega a chave
+-- primária, e sem as outras colunas o Realtime não consegue casar o filtro por paciente nem
+-- avaliar a RLS — o resultado é que apagar uma crise num aparelho não some no outro.
+alter table public.crises replica identity full;
+alter table public.pacientes replica identity full;
+
+-- Linha expirada guarda PHI sem servir para nada. pg_cron varre diariamente (fora da RLS,
+-- como `postgres`) e apaga o que já passou de `expira_em`. Minimização de dado, não volume.
+create extension if not exists pg_cron;
+
+select cron.schedule(
+  'purga-relatorios-expirados',
+  '17 4 * * *',                       -- todo dia às 04:17 UTC (fora do horário de pico BR)
+  $$ delete from public.relatorios where expira_em < now() $$
+);

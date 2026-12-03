@@ -1,6 +1,7 @@
 -- "Eu sou o paciente": qual dos N pacientes da conta é o próprio dono dela.
 -- O adulto que usa o app para si mesmo é paciente como qualquer outro — a flag só diz
 -- qual deles é ele, para o app parar de falar como se todo paciente fosse um terceiro.
+-- Banco novo: já está em schema.sql. Só rode isto em banco que ainda não tem a coluna.
 alter table pacientes add column sou_eu boolean not null default false;
 
 -- Um por conta, garantido pelo banco (mesma escola do crises_uma_ativa).
