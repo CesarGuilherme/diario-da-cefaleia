@@ -49,5 +49,5 @@ $$;
 revoke all on function public.relatorio_publico(uuid) from public;
 grant execute on function public.relatorio_publico(uuid) to anon, authenticated;
 
--- Linha expirada guarda PHI sem servir para nada — a varredura diária que a apaga está em
--- supabase/migracao-purga-relatorios.sql (pg_cron).
+-- Linha expirada guarda PHI sem servir para nada — a varredura diária (pg_cron) está no
+-- schema.sql (banco novo) e em migracao-purga-relatorios.sql (banco antigo).

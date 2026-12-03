@@ -6,14 +6,30 @@ o browser fala direto com o Supabase e a **RLS** é a fronteira de confiança.
 
 ## Setup
 
-**1. Projeto no Supabase** → SQL Editor → colar `supabase/schema.sql` e rodar.
-Bancos que já existiam rodam, em vez do schema, as migrações na ordem:
-`migracao-paciente.sql` (cria `pacientes` e move as crises existentes pra um "Paciente 1"),
-`migracao-rls-paciente.sql` (fecha as policies — ver **Segurança**),
-`migracao-relatorio-publico.sql` (a tabela `relatorios` e a função do link do médico),
-`migracao-sou-eu.sql` (a marca de qual paciente é o dono da conta) e
-`migracao-relatorio-lock.sql` (token e prazo forçados no banco, GRANT de anon revogado,
-link atômico, log de abertura).
+**1. Banco no Supabase** — escolha um caminho:
+
+**Banco novo** (= instalação limpa): SQL Editor → colar **só** `supabase/schema.sql` e rodar.
+Esse arquivo é o estado canônico completo (`pacientes` com `sou_eu`, `crises`, relatório
+público + lock, Realtime, purga diária via pg_cron). Não rode as migrações depois.
+
+**Banco que já existe** (= upgrade): **não** re-rode o `schema.sql`. Aplique as migrações
+que ainda faltam, nesta ordem, uma vez cada no SQL Editor:
+
+1. `migracao-paciente.sql` — cria `pacientes` e move crises antigas pra um "Paciente 1"
+2. `migracao-rls-paciente.sql` — fecha as policies (ver **Segurança**)
+3. `migracao-relatorio-publico.sql` — tabela `relatorios` + `relatorio_publico`
+4. `migracao-relatorio-expira-7d.sql` — default do link: 7 dias (só se ainda estiver em 30)
+5. `migracao-sou-eu.sql` — coluna `sou_eu` + `definir_sou_eu()`
+6. `migracao-relatorio-lock.sql` — token/prazo forçados, GRANT de anon revogado, log de abertura
+7. `migracao-realtime.sql` — publicação Realtime + `replica identity full`
+8. `migracao-purga-relatorios.sql` — job pg_cron que apaga relatório expirado
+
+Configuração de dashboard (não é SQL): `migracao-politica-senha.sql` descreve a política
+de senha do GoTrue — aplicar em Authentication → Policies.
+
+Os arquivos `migracao-*.sql` ficam no repo de propósito: instalações antigas sobem por
+eles; instalação nova usa só o schema. Se no futuro migrarmos para `supabase/migrations/`
+versionadas pelo CLI, o `schema.sql` continua sendo o snapshot “banco novo = um arquivo”.
 
 **2. Providers** (Authentication → Providers): e-mail+senha, Google, Apple.
 Em Authentication → URL Configuration, as Redirect URLs devem ter a URL de produção

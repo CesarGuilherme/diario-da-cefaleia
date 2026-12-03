@@ -2,6 +2,8 @@
 -- crise registrada num celular só aparece no outro depois de fechar e reabrir o app.
 -- A RLS continua valendo — o postgres_changes avalia as policies com o JWT de quem escuta,
 -- então cada conta só recebe evento das próprias linhas.
+-- Banco novo: já está em schema.sql. Só rode isto em banco que ainda não tem as tabelas na
+-- publicação (re-rodar `add table` falha se a tabela já estiver lá).
 alter publication supabase_realtime add table public.crises;
 alter publication supabase_realtime add table public.pacientes;
 
