@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   CHAVE_RECOVERY, marcarRecovery, emRecovery, limparRecovery, MAX_RECOVERY_MS, urlEhRecovery,
 } from '../src/sessao.ts'
-import { confirmaExclusao } from '../src/conta.ts'
+import { confirmaExclusao, confirmaApagarPaciente, precisaRemarcarSouEu } from '../src/conta.ts'
 
 const store = () => {
   const m = new Map<string, string>()
@@ -70,4 +70,24 @@ test('exclusão Google exige o e-mail da conta', () => {
     confirmaExclusao({ temSenha: false, email: 'Eu@x.com', senha: '', emailConfirma: ' eu@x.com ' }),
     null,
   )
+})
+
+test('apagar paciente exige o nome, ignorando caixa e acento', () => {
+  assert.equal(
+    confirmaApagarPaciente({ nome: 'Manu', nomeConfirma: '' }),
+    'Digite o nome do paciente para confirmar.',
+  )
+  assert.equal(
+    confirmaApagarPaciente({ nome: 'Manu', nomeConfirma: 'João' }),
+    'Digite o nome do paciente para confirmar.',
+  )
+  assert.equal(confirmaApagarPaciente({ nome: 'César', nomeConfirma: ' cesar ' }), null)
+  assert.equal(confirmaApagarPaciente({ nome: '  Manu  ', nomeConfirma: 'MANU' }), null)
+})
+
+test('remarcar sou_eu só quando o apagado é você e ainda sobra gente', () => {
+  assert.equal(precisaRemarcarSouEu({ sou_eu: true }, [{}, {}]), true)
+  assert.equal(precisaRemarcarSouEu({ sou_eu: true }, [{}]), true)
+  assert.equal(precisaRemarcarSouEu({ sou_eu: true }, []), false)
+  assert.equal(precisaRemarcarSouEu({ sou_eu: false }, [{}, {}]), false)
 })

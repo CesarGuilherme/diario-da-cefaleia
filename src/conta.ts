@@ -22,6 +22,31 @@ export function confirmaExclusao(opts: {
     : 'Digite o e-mail da conta para confirmar.'
 }
 
+/**
+ * Confirmação local antes de apagar um paciente: digitar o nome (mesma régua de
+ * caixa/acento dos Ajustes). O banco faz o cascade; isto só trava o dedo errado.
+ */
+export function confirmaApagarPaciente(opts: {
+  nome: string
+  nomeConfirma: string
+}): string | null {
+  return chave(opts.nomeConfirma) === chave(opts.nome) && opts.nome.trim()
+    ? null
+    : 'Digite o nome do paciente para confirmar.'
+}
+
+/**
+ * Apagar quem está marcado `sou_eu` com outros pacientes na conta exige escolher o
+ * próximo (ou "só acompanho"). Sem isso a marca some com a linha e a conta fica
+ * ambígua — Ajustes ainda permitem essa configuração, mas a exclusão força a decisão.
+ */
+export function precisaRemarcarSouEu(
+  paciente: { sou_eu: boolean },
+  outros: readonly unknown[],
+): boolean {
+  return paciente.sou_eu && outros.length > 0
+}
+
 export function temSenha(user: User): boolean {
   // `identities` é a fonte boa, mas some em sessão restaurada de versão antiga do SDK —
   // aí o `providers` do app_metadata (que o próprio GoTrue põe no JWT) responde igual.

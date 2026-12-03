@@ -1,10 +1,11 @@
 // Pacientes: um responsável, N filhos. Toda crise pertence a um — o paciente
 // selecionado é o filtro de tudo que o app mostra.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './lib/supabase.ts'
-import { card, campo, titulo, eyebrow, sectionLabel, BotaoPrimario } from './ui.tsx'
+import { card, campo, titulo, eyebrow, sectionLabel, BotaoPrimario, Secundaria } from './ui.tsx'
 import { idade } from './format.ts'
 import { useAoVoltar } from './sync.ts'
+import { confirmaApagarPaciente, precisaRemarcarSouEu } from './conta.ts'
 import type { Paciente } from './lib/tipos.ts'
 import type { FormEvent } from 'react'
 
@@ -75,18 +76,45 @@ export function usePacientes(userId: string) {
     return true
   }, [])
 
+  /** Apaga o paciente; crises e links do médico caem no cascade do banco.
+   *  Quem chamou já resolveu `sou_eu` (remarcou ou aceitou "só acompanho"). */
+  const apagar = useCallback(async (pid: string) => {
+    const { error } = await supabase.from('pacientes').delete().eq('id', pid)
+    if (error) { setErro(error.message); return false }
+    setPacientes((ps) => {
+      const resto = ps.filter((p) => p.id !== pid)
+      // Se o selecionado sumiu, cai no primeiro que restou (ou limpa o localStorage).
+      if (id === pid) {
+        const proximo = resto[0]?.id ?? null
+        if (proximo) localStorage.setItem(chaveLocal(userId), proximo)
+        else localStorage.removeItem(chaveLocal(userId))
+        setId(proximo)
+      }
+      return resto
+    })
+    return true
+  }, [id, userId])
+
   // Se o id guardado no localStorage não existe mais (apagado em outro device), cai no primeiro.
   const selecionado = pacientes.find((p) => p.id === id) ?? pacientes[0] ?? null
 
-  return { pacientes, selecionado, carregando, erro, setErro, escolher, criar, salvar, definirSouEu }
+  return { pacientes, selecionado, carregando, erro, setErro, escolher, criar, salvar, apagar, definirSouEu }
 }
 
-/** Form de paciente. Sem `inicial` = criando; com = editando. */
-export function FormPaciente({ inicial, primeiro, onSalvar, onCancelar }: {
+/** Form de paciente. Sem `inicial` = criando; com = editando.
+ *  Apagar (só na edição) segue o mesmo desenho da exclusão de conta: botão vermelho
+ *  revela o card, o card pede o nome e — se for `sou_eu` com outros — a remarcação;
+ *  o `confirm()` nativo pergunta uma última vez. */
+export function FormPaciente({ inicial, primeiro, onSalvar, onCancelar, onApagar, outros = [] }: {
   inicial?: Paciente | null
   primeiro?: boolean
   onSalvar: (campos: CamposPaciente) => Promise<boolean>
   onCancelar?: () => void
+  /** `novoSouEu` só vem preenchido quando a UI pediu remarcação (`string` = outro
+   *  paciente; `null` = só acompanho). Sem remarcação o argumento fica `undefined`. */
+  onApagar?: (novoSouEu?: string | null) => Promise<boolean>
+  /** Outros pacientes da conta — usados só para remarcação de `sou_eu`. */
+  outros?: Paciente[]
 }) {
   const [nome, setNome] = useState(inicial?.nome ?? '')
   const [nasc, setNasc] = useState(inicial?.data_nascimento ?? '')
@@ -103,33 +131,144 @@ export function FormPaciente({ inicial, primeiro, onSalvar, onCancelar }: {
   }
 
   return (
-    <form onSubmit={enviar} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div style={{ padding: '4px 4px 2px' }}>
-        <div style={eyebrow}>{primeiro ? 'quem você vai acompanhar' : 'paciente'}</div>
-        <h1 style={{ ...titulo, margin: 0 }}>{inicial ? 'Editar paciente' : 'Novo paciente'}</h1>
-      </div>
-      <section style={{ ...card, padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <label>
-          <div style={sectionLabel}>Nome</div>
-          <input value={nome} onChange={(e) => setNome(e.target.value)} autoFocus
-            placeholder="Ex.: Manu" style={campo} />
-        </label>
-        <label>
-          <div style={sectionLabel}>Nascimento (opcional)</div>
-          <input type="date" value={nasc} max={hoje}
-            onChange={(e) => setNasc(e.target.value)} style={campo} />
-        </label>
-      </section>
-      <BotaoPrimario type="submit" disabled={!nome.trim() || salvando}>
-        {inicial ? 'Salvar' : 'Começar a acompanhar'}
-      </BotaoPrimario>
-      {onCancelar && (
-        <button type="button" onClick={onCancelar} style={{
-          background: 'none', border: 'none', fontFamily: 'inherit', padding: 8,
-          fontSize: 13, color: 'rgba(235,235,245,.45)', cursor: 'pointer',
-        }}>Cancelar</button>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <form onSubmit={enviar} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ padding: '4px 4px 2px' }}>
+          <div style={eyebrow}>{primeiro ? 'quem você vai acompanhar' : 'paciente'}</div>
+          <h1 style={{ ...titulo, margin: 0 }}>{inicial ? 'Editar paciente' : 'Novo paciente'}</h1>
+        </div>
+        <section style={{ ...card, padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <label>
+            <div style={sectionLabel}>Nome</div>
+            <input value={nome} onChange={(e) => setNome(e.target.value)} autoFocus
+              placeholder="Ex.: Manu" style={campo} />
+          </label>
+          <label>
+            <div style={sectionLabel}>Nascimento (opcional)</div>
+            <input type="date" value={nasc} max={hoje}
+              onChange={(e) => setNasc(e.target.value)} style={campo} />
+          </label>
+        </section>
+        <BotaoPrimario type="submit" disabled={!nome.trim() || salvando}>
+          {inicial ? 'Salvar' : 'Começar a acompanhar'}
+        </BotaoPrimario>
+        {onCancelar && (
+          <button type="button" onClick={onCancelar} style={{
+            background: 'none', border: 'none', fontFamily: 'inherit', padding: 8,
+            fontSize: 13, color: 'rgba(235,235,245,.45)', cursor: 'pointer',
+          }}>Cancelar</button>
+        )}
+      </form>
+      {inicial && onApagar && (
+        <ApagarPaciente
+          paciente={inicial}
+          outros={outros}
+          onApagar={onApagar}
+          onFechou={onCancelar}
+        />
       )}
-    </form>
+    </div>
+  )
+}
+
+/** Portão destrutivo espelhado de `ExcluirConta`: explica o que some, pede o nome,
+ *  e — se o paciente for `sou_eu` com outros na conta — obriga a remarcação. */
+function ApagarPaciente({ paciente, outros, onApagar, onFechou }: {
+  paciente: Paciente
+  outros: Paciente[]
+  onApagar: (novoSouEu?: string | null) => Promise<boolean>
+  onFechou?: () => void
+}) {
+  const [confirmando, setConfirmando] = useState(false)
+  const [ocupado, setOcupado] = useState(false)
+  const [nomeConfirma, setNomeConfirma] = useState('')
+  const [msg, setMsg] = useState<string | null>(null)
+  const remarcar = precisaRemarcarSouEu(paciente, outros)
+  // '' = ainda não escolheu; 'ninguem' = só acompanho; uuid = novo sou_eu.
+  const [proximo, setProximo] = useState('')
+  const campoRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (confirmando) campoRef.current?.focus()
+  }, [confirmando])
+
+  const excluir = async () => {
+    const falta = confirmaApagarPaciente({ nome: paciente.nome, nomeConfirma })
+    if (falta) { setMsg(falta); return }
+    if (remarcar && !proximo) {
+      setMsg('Escolha quem fica marcado como você, ou “só acompanho”.')
+      return
+    }
+    if (!confirm(`Apagar ${paciente.nome} e todas as crises dele? Isso não pode ser desfeito.`)) return
+    setOcupado(true); setMsg(null)
+    const novoSouEu = remarcar
+      ? (proximo === 'ninguem' ? null : proximo)
+      : undefined
+    const ok = await onApagar(novoSouEu)
+    if (!ok) {
+      setOcupado(false)
+      setMsg('Não foi possível apagar o paciente. Tente de novo.')
+      return
+    }
+    onFechou?.()
+  }
+
+  if (!confirmando) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center' }}>
+        <Secundaria perigo onClick={() => setConfirmando(true)}>Apagar paciente</Secundaria>
+      </div>
+    )
+  }
+
+  // Fora do <form> de edição: Enter no nome confirma o apagar, não o Salvar.
+  return (
+    <div style={{
+      ...card, padding: 18, display: 'flex', flexDirection: 'column', gap: 12,
+      background: 'rgba(255,69,58,.12)', border: '.5px solid rgba(255,69,58,.3)',
+    }}>
+      <div style={{ fontSize: 16, fontWeight: 700, color: '#ffb5b0' }}>Apagar {paciente.nome}?</div>
+      <div style={{ fontSize: 13, lineHeight: 1.45, color: 'rgba(235,235,245,.65)' }}>
+        Some o paciente, todas as crises dele e os links já enviados ao médico.
+        Não dá para desfazer.
+      </div>
+      {remarcar && (
+        <label>
+          <div style={sectionLabel}>Quem é você depois disso</div>
+          <select value={proximo} disabled={ocupado} aria-label="Quem é você depois disso"
+            onChange={(e) => { setProximo(e.target.value); setMsg(null) }}
+            style={{ ...campo, fontWeight: 600, appearance: 'none', cursor: ocupado ? 'default' : 'pointer' }}>
+            <option value="" style={{ color: '#000' }}>Escolha…</option>
+            {outros.map((p) => (
+              <option key={p.id} value={p.id} style={{ color: '#000' }}>{p.nome} — usuário e paciente</option>
+            ))}
+            <option value="ninguem" style={{ color: '#000' }}>Ninguém — só acompanho</option>
+          </select>
+        </label>
+      )}
+      <label>
+        <div style={sectionLabel}>Nome do paciente</div>
+        <input ref={campoRef} type="text" autoComplete="off" style={campo}
+          value={nomeConfirma} disabled={ocupado}
+          onChange={(e) => { setNomeConfirma(e.target.value); setMsg(null) }}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void excluir() } }}
+          aria-invalid={msg ? true : undefined}
+          placeholder={paciente.nome} />
+      </label>
+      <button type="button" disabled={ocupado} onClick={() => void excluir()} style={{
+        width: '100%', height: 52, borderRadius: 999, border: 'none', fontFamily: 'inherit',
+        background: 'linear-gradient(180deg,#ff6b62,#e0332a)',
+        boxShadow: '0 8px 24px rgba(255,69,58,.35),inset 1.5px 1.5px 1px rgba(255,255,255,.3)',
+        fontSize: 16, fontWeight: 700, color: '#fff', boxSizing: 'border-box',
+        cursor: ocupado ? 'default' : 'pointer', opacity: ocupado ? 0.5 : 1,
+      }}>{ocupado ? 'Apagando…' : 'Apagar definitivamente'}</button>
+      <div style={{ display: 'flex', justifyContent: 'center' }}>
+        <Secundaria onClick={() => setConfirmando(false)} disabled={ocupado}>Cancelar</Secundaria>
+      </div>
+      {msg && (
+        <div role="status" style={{ fontSize: 13, color: '#ffb5b0' }}>{msg}</div>
+      )}
+    </div>
   )
 }
 
